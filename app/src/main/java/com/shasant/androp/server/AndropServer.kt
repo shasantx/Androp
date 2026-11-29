@@ -28,7 +28,6 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
-import io.ktor.utils.io.jvm.javaio.copyTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,13 +35,38 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 interface OutgoingFileProvider {
     fun openInput(file: OutgoingFile): InputStream?
     fun openThumbnail(file: OutgoingFile): ByteArray?
+}
+
+interface TransferPowerLock {
+    fun acquire()
+    fun release()
+}
+
+object NoOpPowerLock : TransferPowerLock {
+    override fun acquire() = Unit
+    override fun release() = Unit
+}
+
+private class OfferProgressTracker(
+    val totalFiles: Int,
+    val totalBytes: Long,
+    val startedAt: Long = System.currentTimeMillis()
+) {
+    val bytesTransferred = AtomicLong(0L)
+    val completedFiles = AtomicInteger(0)
+    val activeUploads = AtomicInteger(0)
+    val lastEmitMs = AtomicLong(0L)
 }
 
 class AndropServer(
@@ -50,15 +74,20 @@ class AndropServer(
     private val webPortalHtmlProvider: () -> String,
     private val fileSink: FileSink,
     private val outgoingFileProvider: OutgoingFileProvider,
+    private val powerLock: TransferPowerLock = NoOpPowerLock,
     val port: Int = DEFAULT_PORT
 ) {
     companion object {
         const val DEFAULT_PORT = 8770
+        private const val IO_BUFFER_BYTES = 512 * 1024 // 512 KB high-throughput buffer
+        private const val PROGRESS_EMIT_INTERVAL_MS = 120L
     }
 
     private var engine: CIOApplicationEngine? = null
 
     private val offers = ConcurrentHashMap<String, IncomingOffer>()
+    private val offerTrackers = ConcurrentHashMap<String, OfferProgressTracker>()
+    private val activeTransferCount = AtomicInteger(0)
 
     private val _mode = MutableStateFlow(TransferMode.RECEIVE)
     val mode: StateFlow<TransferMode> = _mode.asStateFlow()
@@ -77,6 +106,18 @@ class AndropServer(
 
     private val _isRunning = MutableStateFlow(false)
     val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
+
+    private fun beginPowerBoost() {
+        if (activeTransferCount.incrementAndGet() == 1) {
+            runCatching { powerLock.acquire() }
+        }
+    }
+
+    private fun endPowerBoost() {
+        if (activeTransferCount.decrementAndGet().coerceAtLeast(0) == 0) {
+            runCatching { powerLock.release() }
+        }
+    }
 
     fun setMode(newMode: TransferMode) {
         _mode.value = newMode
@@ -102,6 +143,10 @@ class AndropServer(
         val current = offers[offerId] ?: return
         val updated = current.copy(status = OfferStatus.ACCEPTED)
         offers[offerId] = updated
+        offerTrackers[offerId] = OfferProgressTracker(
+            totalFiles = updated.files.size.coerceAtLeast(1),
+            totalBytes = updated.totalBytes.coerceAtLeast(1L)
+        )
         if (_pendingOffer.value?.id == offerId) {
             _pendingOffer.value = null
         }
@@ -111,6 +156,7 @@ class AndropServer(
         val current = offers[offerId] ?: return
         val updated = current.copy(status = OfferStatus.DECLINED)
         offers[offerId] = updated
+        offerTrackers.remove(offerId)
         if (_pendingOffer.value?.id == offerId) {
             _pendingOffer.value = null
         }
@@ -241,71 +287,96 @@ class AndropServer(
                     val mime = call.request.queryParameters["mime"]
                         ?: call.request.headers["X-File-Mime"]
                         ?: guessMimeType(rawName)
-                    val fileIndex = (call.request.queryParameters["index"]?.toIntOrNull() ?: 0)
-                    val expectedBytes = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
-                        ?: offer.files.getOrNull(fileIndex)?.size
-                        ?: 0L
+
+                    val tracker = offerTrackers.computeIfAbsent(offer.id) {
+                        OfferProgressTracker(
+                            totalFiles = offer.files.size.coerceAtLeast(1),
+                            totalBytes = offer.totalBytes.coerceAtLeast(1L)
+                        )
+                    }
+
+                    beginPowerBoost()
+                    tracker.activeUploads.incrementAndGet()
 
                     val opened = withContext(Dispatchers.IO) {
                         fileSink.openOutput(rawName, mime)
                     }
 
                     val channel = call.receiveChannel()
-                    var written = 0L
-                    val startedAt = System.currentTimeMillis()
+                    var writtenForFile = 0L
 
                     try {
                         withContext(Dispatchers.IO) {
-                            val buffer = ByteArray(64 * 1024)
+                            val bufferedOut = BufferedOutputStream(opened.outputStream, IO_BUFFER_BYTES)
+                            val buffer = ByteArray(IO_BUFFER_BYTES)
                             while (!channel.isClosedForRead) {
                                 val read = channel.readAvailable(buffer, 0, buffer.size)
                                 if (read <= 0) break
-                                opened.outputStream.write(buffer, 0, read)
-                                written += read
-                                val elapsedMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
-                                val speed = (written * 1000L) / elapsedMs
-                                _activeTransfer.value = ActiveTransfer(
-                                    offerId = offer.id,
-                                    fileName = rawName,
-                                    fileIndex = fileIndex + 1,
-                                    totalFiles = offer.files.size.coerceAtLeast(1),
-                                    bytesTransferred = written,
-                                    totalBytes = expectedBytes.coerceAtLeast(written),
-                                    speedBytesPerSec = speed,
-                                    direction = TransferMode.RECEIVE
-                                )
+                                bufferedOut.write(buffer, 0, read)
+                                writtenForFile += read
+                                val totalNow = tracker.bytesTransferred.addAndGet(read.toLong())
+
+                                val now = System.currentTimeMillis()
+                                val prevEmit = tracker.lastEmitMs.get()
+                                if (now - prevEmit >= PROGRESS_EMIT_INTERVAL_MS &&
+                                    tracker.lastEmitMs.compareAndSet(prevEmit, now)
+                                ) {
+                                    val elapsedMs = (now - tracker.startedAt).coerceAtLeast(1L)
+                                    val speed = (totalNow * 1000L) / elapsedMs
+                                    _activeTransfer.value = ActiveTransfer(
+                                        offerId = offer.id,
+                                        fileName = rawName,
+                                        fileIndex = (tracker.completedFiles.get() + 1).coerceAtMost(tracker.totalFiles),
+                                        totalFiles = tracker.totalFiles,
+                                        bytesTransferred = totalNow,
+                                        totalBytes = tracker.totalBytes.coerceAtLeast(totalNow),
+                                        speedBytesPerSec = speed,
+                                        direction = TransferMode.RECEIVE
+                                    )
+                                }
                             }
+                            bufferedOut.flush()
                             opened.commit()
                         }
 
                         val record = TransferRecord(
                             id = UUID.randomUUID().toString(),
                             fileName = rawName,
-                            size = written,
+                            size = writtenForFile,
                             mime = mime,
                             direction = TransferMode.RECEIVE,
                             peerName = offer.senderName,
                             savedLocation = opened.displayLocation
                         )
-                        _history.value = listOf(record) + _history.value
+                        synchronized(_history) {
+                            _history.value = listOf(record) + _history.value
+                        }
 
-                        if (fileIndex + 1 >= offer.files.size) {
+                        val doneCount = tracker.completedFiles.incrementAndGet()
+                        val remainingActive = tracker.activeUploads.decrementAndGet()
+                        if (doneCount >= tracker.totalFiles || remainingActive <= 0) {
                             _activeTransfer.value = null
+                            if (doneCount >= tracker.totalFiles) {
+                                offerTrackers.remove(offer.id)
+                            }
                         }
 
                         val resp = JSONObject().apply {
                             put("ok", true)
-                            put("bytes", written)
+                            put("bytes", writtenForFile)
                             put("savedLocation", opened.displayLocation)
                         }
                         call.respondText(resp.toString(), ContentType.Application.Json)
                     } catch (t: Throwable) {
                         opened.abort()
+                        tracker.activeUploads.decrementAndGet()
                         _activeTransfer.value = null
                         call.respond(
                             HttpStatusCode.InternalServerError,
                             JSONObject().put("error", t.message ?: "Upload failed").toString()
                         )
+                    } finally {
+                        endPowerBoost()
                     }
                 }
 
@@ -332,48 +403,57 @@ class AndropServer(
                         call.response.header(HttpHeaders.ContentLength, target.size.toString())
                     }
 
+                    beginPowerBoost()
                     val startedAt = System.currentTimeMillis()
+                    var lastEmit = 0L
                     var sent = 0L
                     try {
                         call.respondOutputStream(
                             contentType = runCatching { ContentType.parse(target.mime) }
                                 .getOrDefault(ContentType.Application.OctetStream)
                         ) {
-                            input.use { stream ->
-                                val buffer = ByteArray(64 * 1024)
+                            BufferedInputStream(input, IO_BUFFER_BYTES).use { stream ->
+                                val buffer = ByteArray(IO_BUFFER_BYTES)
                                 while (true) {
                                     val read = stream.read(buffer)
                                     if (read <= 0) break
                                     write(buffer, 0, read)
                                     sent += read
-                                    val elapsedMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
-                                    val speed = (sent * 1000L) / elapsedMs
-                                    _activeTransfer.value = ActiveTransfer(
-                                        offerId = target.id,
-                                        fileName = target.name,
-                                        fileIndex = 1,
-                                        totalFiles = _outgoingFiles.value.size.coerceAtLeast(1),
-                                        bytesTransferred = sent,
-                                        totalBytes = target.size.coerceAtLeast(sent),
-                                        speedBytesPerSec = speed,
-                                        direction = TransferMode.SEND
-                                    )
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastEmit >= PROGRESS_EMIT_INTERVAL_MS) {
+                                        lastEmit = now
+                                        val elapsedMs = (now - startedAt).coerceAtLeast(1L)
+                                        val speed = (sent * 1000L) / elapsedMs
+                                        _activeTransfer.value = ActiveTransfer(
+                                            offerId = target.id,
+                                            fileName = target.name,
+                                            fileIndex = 1,
+                                            totalFiles = _outgoingFiles.value.size.coerceAtLeast(1),
+                                            bytesTransferred = sent,
+                                            totalBytes = target.size.coerceAtLeast(sent),
+                                            speedBytesPerSec = speed,
+                                            direction = TransferMode.SEND
+                                        )
+                                    }
                                 }
                                 flush()
                             }
                         }
-                        _history.value = listOf(
-                            TransferRecord(
-                                id = UUID.randomUUID().toString(),
-                                fileName = target.name,
-                                size = sent,
-                                mime = target.mime,
-                                direction = TransferMode.SEND,
-                                peerName = "iPhone / Browser"
-                            )
-                        ) + _history.value
+                        synchronized(_history) {
+                            _history.value = listOf(
+                                TransferRecord(
+                                    id = UUID.randomUUID().toString(),
+                                    fileName = target.name,
+                                    size = sent,
+                                    mime = target.mime,
+                                    direction = TransferMode.SEND,
+                                    peerName = "iPhone / Browser"
+                                )
+                            ) + _history.value
+                        }
                     } finally {
                         _activeTransfer.value = null
+                        endPowerBoost()
                     }
                 }
 
@@ -401,5 +481,6 @@ class AndropServer(
         engine?.stop(gracePeriodMillis = 250, timeoutMillis = 1000)
         engine = null
         _isRunning.value = false
+        runCatching { powerLock.release() }
     }
 }

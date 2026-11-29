@@ -636,23 +636,47 @@
           return;
         }
 
-        const totalBytes = state.selectedFiles.reduce((s, f) => s + f.size, 0) || 1;
-        let completedBytes = 0;
+        const files = state.selectedFiles.slice();
+        const totalBytes = files.reduce((s, f) => s + f.size, 0) || 1;
+        const perFileLoaded = new Array(files.length).fill(0);
+        let completedCount = 0;
+        let nextIndex = 0;
+        let lastUiUpdate = 0;
         const t0 = performance.now();
 
-        for (let i = 0; i < state.selectedFiles.length; i++) {
-          const f = state.selectedFiles[i];
-          await uploadSingleFile(offerId, f, i, (loaded) => {
-            const overall = completedBytes + loaded;
-            const pct = Math.round((overall / totalBytes) * 100);
-            const sec = Math.max(0.05, (performance.now() - t0) / 1000);
-            const speed = formatBytes(overall / sec) + "/s";
-            showStatus(`Sending ${i + 1}/${state.selectedFiles.length}: ${f.name}`, `${pct}% · ${speed}`, pct);
-          });
-          completedBytes += f.size;
+        function updateAggregateProgress(activeName, force) {
+          const now = performance.now();
+          if (!force && now - lastUiUpdate < 100) return;
+          lastUiUpdate = now;
+          const overall = perFileLoaded.reduce((s, v) => s + v, 0);
+          const pct = Math.min(100, Math.round((overall / totalBytes) * 100));
+          const sec = Math.max(0.05, (now - t0) / 1000);
+          const speed = formatBytes(overall / sec) + "/s";
+          const countLabel = Math.min(completedCount + 1, files.length);
+          showStatus(`Sending ${countLabel}/${files.length}: ${activeName}`, `${pct}% · ${speed}`, pct);
         }
 
-        showStatus(`Sent ${state.selectedFiles.length} item(s) to ${state.deviceName}`, "Saved to Gallery / Downloads", 100, "var(--green)");
+        // Run up to 3 parallel upload streams to saturate Wi-Fi bandwidth on multi-photo batches
+        const concurrency = Math.min(3, files.length);
+        const workers = Array.from({ length: concurrency }, async () => {
+          while (nextIndex < files.length) {
+            const idx = nextIndex++;
+            const f = files[idx];
+            await uploadSingleFile(offerId, f, idx, (loaded) => {
+              perFileLoaded[idx] = Math.min(f.size, loaded);
+              updateAggregateProgress(f.name, false);
+            });
+            perFileLoaded[idx] = f.size;
+            completedCount++;
+            updateAggregateProgress(f.name, true);
+          }
+        });
+
+        await Promise.all(workers);
+
+        const totalSec = Math.max(0.05, (performance.now() - t0) / 1000);
+        const avgSpeed = formatBytes(totalBytes / totalSec) + "/s";
+        showStatus(`Sent ${files.length} item(s) to ${state.deviceName}`, `Done · ${avgSpeed} avg`, 100, "var(--green)");
         state.selectedFiles = [];
         renderSelected();
       } catch (err) {

@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" fill="none">
+  <defs>
+    <radialGradient id="topGlow" cx="50%" cy="0%" r="72%">
+      <stop offset="0%" stop-color="#0A84FF" stop-opacity="0.24"/>
+      <stop offset="70%" stop-color="#0A84FF" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cardBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0F121A"/>
+      <stop offset="100%" stop-color="#06070A"/>
+    </linearGradient>
+    <linearGradient id="thumbGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E3A5F"/>
+      <stop offset="55%" stop-color="#0A84FF"/>
+      <stop offset="100%" stop-color="#0B192E"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Pure Obsidian Base -->
+  <rect width="1280" height="420" rx="28" fill="#05060A"/>
+  <rect width="1280" height="420" rx="28" fill="url(#topGlow)"/>
+  <rect x="1" y="1" width="1278" height="418" rx="27" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="2"/>
+
+  <!-- Left Brand Block -->
+  <g transform="translate(84, 88)">
+    <!-- Logo icon -->
+    <g transform="translate(0, 0)">
+      <rect width="74" height="74" rx="20" fill="#0B0E16" stroke="#2997FF" stroke-opacity="0.32" stroke-width="1.5"/>
+      <path d="M22 54 A22 22 0 1 1 52 54" stroke="#0A84FF" stroke-width="3.8" stroke-linecap="round"/>
+      <path d="M27.5 48.5 A14.5 14.5 0 1 1 46.5 48.5" stroke="#2997FF" stroke-width="3.8" stroke-linecap="round"/>
+      <path d="M32.5 43 A7.5 7.5 0 1 1 41.5 43" stroke="#5EB0FF" stroke-width="3.8" stroke-linecap="round"/>
+      <circle cx="37" cy="37" r="3" fill="#2997FF"/>
+    </g>
+
+    <text x="94" y="42" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="44" font-weight="800" letter-spacing="-1.2">Androp</text>
+    <text x="95" y="68" fill="#8E8E93" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="16" font-weight="500">AirDrop-style local transfer for Android &amp; iPhone</text>
+
+    <text x="0" y="128" fill="#E5E7EB" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="22" font-weight="600" letter-spacing="-0.3">
+      Full-resolution photos, 4K videos &amp; files.
+    </text>
+    <text x="0" y="158" fill="#8E8E93" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="17">
+      Zero iPhone app required · No internet · Direct local Wi-Fi speed
+    </text>
+
+    <!-- Feature Pills -->
+    <g transform="translate(0, 192)">
+      <rect x="0" y="0" width="142" height="36" rx="18" fill="#0B2D5B" stroke="#4DA3FF" stroke-opacity="0.35" stroke-width="1"/>
+      <text x="71" y="23" text-anchor="middle" fill="#4DA3FF" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600">3x Parallel Pipe</text>
+
+      <rect x="154" y="0" width="152" height="36" rx="18" fill="#12151E" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1"/>
+      <text x="230" y="23" text-anchor="middle" fill="#FFFFFF" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600">Zero iOS Install</text>
+
+      <rect x="318" y="0" width="150" height="36" rx="18" fill="#12151E" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1"/>
+      <text x="393" y="23" text-anchor="middle" fill="#30D158" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600">100% Offline LAN</text>
+    </g>
+  </g>
+
+  <!-- Right Dynamic-Island AirDrop Card Preview -->
+  <g transform="translate(740, 74)">
+    <rect width="456" height="272" rx="38" fill="url(#cardBg)" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
+
+    <!-- Top-left radar + badge -->
+    <g transform="translate(32, 30)">
+      <path d="M12 46 A22 22 0 1 1 44 46" stroke="#0A84FF" stroke-width="4" stroke-linecap="round"/>
+      <path d="M18 40 A14 14 0 1 1 38 40" stroke="#2997FF" stroke-width="4" stroke-linecap="round"/>
+      <path d="M23.5 34.5 A7 7 0 1 1 32.5 34.5" stroke="#5EB0FF" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="28" cy="28" r="3" fill="#2997FF"/>
+      <circle cx="44" cy="44" r="11" fill="#1A1E2B" stroke="#06070A" stroke-width="2.5"/>
+      <text x="44" y="48" text-anchor="middle" fill="#FFFFFF" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700">i</text>
+    </g>
+
+    <text x="32" y="114" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="25" font-weight="700" letter-spacing="-0.4">Androp</text>
+    <text x="32" y="142" fill="#8E8E93" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="16">iPhone would like to</text>
+    <text x="32" y="164" fill="#8E8E93" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="16">share 23 photos</text>
+
+    <!-- Right rounded thumbnail -->
+    <rect x="308" y="32" width="116" height="116" rx="24" fill="url(#thumbGrad)" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
+    <path d="M332 122 L358 88 L380 112 L394 96 L408 122 Z" fill="#FFFFFF" fill-opacity="0.82"/>
+    <circle cx="388" cy="64" r="10" fill="#FFFFFF" fill-opacity="0.88"/>
+
+    <!-- Decline & Accept Pills -->
+    <rect x="32" y="194" width="188" height="52" rx="26" fill="#2C2C2E"/>
+    <text x="126" y="226" text-anchor="middle" fill="#FFFFFF" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="18" font-weight="600">Decline</text>
+
+    <rect x="236" y="194" width="188" height="52" rx="26" fill="#0B2D5B" stroke="#4DA3FF" stroke-opacity="0.38" stroke-width="1"/>
+    <text x="330" y="226" text-anchor="middle" fill="#4DA3FF" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="18" font-weight="600">Accept</text>
+  </g>
+</svg>

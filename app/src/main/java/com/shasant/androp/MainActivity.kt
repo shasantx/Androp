@@ -26,6 +26,7 @@ import com.shasant.androp.server.guessMimeType
 import com.shasant.androp.service.AndropService
 import com.shasant.androp.ui.AndropScreen
 import com.shasant.androp.ui.theme.AndropTheme
+import com.shasant.androp.util.AndroidTransferPowerLock
 import com.shasant.androp.util.LocalEndpoint
 import com.shasant.androp.util.NetworkHelper
 import java.io.ByteArrayOutputStream
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
             deviceName = friendlyName,
             webPortalHtmlProvider = { webHtml },
             fileSink = MediaStoreFileSink(applicationContext),
+            powerLock = AndroidTransferPowerLock(applicationContext),
             outgoingFileProvider = object : OutgoingFileProvider {
                 override fun openInput(file: OutgoingFile): InputStream? {
                     val uri = file.uri ?: return null

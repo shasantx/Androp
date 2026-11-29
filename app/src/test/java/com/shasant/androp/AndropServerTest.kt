@@ -21,6 +21,8 @@ import java.net.HttpURLConnection
 import java.net.ServerSocket
 import java.net.URL
 import java.nio.file.Files
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 class AndropServerTest {
@@ -143,6 +145,47 @@ class AndropServerTest {
             "0123456789".toByteArray()
         )
         assertEquals(403, uploadResp.first)
+    }
+
+    @Test
+    fun parallelMultiFileUploadSavesAllFilesIntact() {
+        val payloads = (0 until 6).map { i -> "IMG_000$i.HEIC" to Random.nextBytes(256 * 1024) }
+        val filesJson = JSONArray()
+        payloads.forEach { (name, data) ->
+            filesJson.put(JSONObject().apply {
+                put("name", name)
+                put("size", data.size)
+                put("mime", "image/heic")
+            })
+        }
+        val offerBody = JSONObject().apply {
+            put("senderName", "iPhone Parallel")
+            put("files", filesJson)
+        }.toString()
+
+        val offerId = JSONObject(httpPostJson("http://127.0.0.1:$port/api/offer", offerBody).second)
+            .getString("offerId")
+        server.acceptOffer(offerId)
+
+        val pool = Executors.newFixedThreadPool(3)
+        val futures = payloads.mapIndexed { idx, (name, data) ->
+            pool.submit<Int> {
+                httpPostBinary(
+                    "http://127.0.0.1:$port/api/upload/$offerId?name=$name&mime=image/heic&index=$idx",
+                    data
+                ).first
+            }
+        }
+        pool.shutdown()
+        assertTrue(pool.awaitTermination(20, TimeUnit.SECONDS))
+        futures.forEach { assertEquals(200, it.get()) }
+
+        payloads.forEach { (name, data) ->
+            val saved = File(tempDir, name)
+            assertTrue("$name should exist", saved.exists())
+            assertArrayEquals(data, saved.readBytes())
+        }
+        assertEquals(6, server.history.value.size)
     }
 
     @Test
