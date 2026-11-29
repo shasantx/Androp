@@ -1,0 +1,57 @@
+name: Build & Release Androp APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run unit & transfer tests
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Prepare release artifact
+        run: |
+          TAG="${GITHUB_REF_NAME:-v1.0.0}"
+          cp app/build/outputs/apk/release/app-release.apk "Androp-${TAG}.apk"
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Androp ${{ github.ref_name }}"
+          body: |
+            ## Androp ${{ github.ref_name }}
+            AirDrop-style local photo, 4K video, and file transfer between **iPhone** and **Android** — no iPhone app needed.
+
+            ### Highlights
+            - Pure-obsidian + Apple AirDrop Blue UI with Dynamic Island-style **Accept / Decline** incoming card & photo preview
+            - Zero-install iPhone Safari portal via QR code over local Wi-Fi or Android Mobile Hotspot
+            - Full-resolution transfers saved directly to `Pictures/Androp`, `Movies/Androp`, and `Downloads/Androp`
+            - Two-way sharing (iPhone → Android and Android → iPhone) + Android Share Sheet support
+
+            ### Install
+            Download `Androp-${{ github.ref_name }}.apk` below on your Android phone and tap to install.
+          files: Androp-*.apk
