@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Androp</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #0b0d12;
+      --surface-elevated: #12151e;
+      --hairline: rgba(255, 255, 255, 0.11);
+      --hairline-strong: rgba(255, 255, 255, 0.18);
+      --text: #ffffff;
+      --muted: #8e8e93;
+      --blue: #0a84ff;
+      --blue-hi: #2997ff;
+      --blue-pill-bg: #0b2d5b;
+      --blue-pill-text: #4da3ff;
+      --decline-bg: #2c2c2e;
+      --green: #30d158;
+      --red: #ff453a;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Plus Jakarta Sans", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0 0 auto 0;
+      height: 300px;
+      background: radial-gradient(60% 70% at 50% -10%, rgba(10, 132, 255, 0.16), transparent 72%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 460px;
+      margin: 0 auto;
+      padding: calc(env(safe-area-inset-top, 16px) + 18px) 18px calc(env(safe-area-inset-bottom, 20px) + 28px);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* Dynamic-Island Style Header Card */
+    .hero-card {
+      background: linear-gradient(180deg, #0f1219 0%, #07080c 100%);
+      border: 1px solid var(--hairline);
+      border-radius: 28px;
+      padding: 18px 20px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .hero-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .radar-icon {
+      width: 46px;
+      height: 46px;
+      flex: 0 0 46px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: rgba(10, 132, 255, 0.1);
+      border: 1px solid rgba(41, 151, 255, 0.25);
+    }
+
+    .hero-title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+
+    .hero-sub {
+      font-size: 13.5px;
+      color: var(--muted);
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 9999px;
+      background: rgba(48, 209, 88, 0.12);
+      border: 1px solid rgba(48, 209, 88, 0.28);
+      color: var(--green);
+      font-size: 12px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+
+    /* Pill Segmented Switch */
+    .seg {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 5px;
+      border-radius: 9999px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+    }
+
+    .seg button {
+      border: 0;
+      border-radius: 9999px;
+      padding: 11px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      transition: background 0.22s var(--ease), color 0.22s var(--ease);
+    }
+
+    .seg button.active {
+      background: var(--blue-pill-bg);
+      color: var(--blue-pill-text);
+      box-shadow: inset 0 1px 0 rgba(77, 163, 255, 0.25);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 24px;
+      padding: 18px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .dropzone {
+      border: 1.5px dashed rgba(41, 151, 255, 0.35);
+      border-radius: 20px;
+      padding: 28px 18px;
+      text-align: center;
+      background: rgba(10, 132, 255, 0.04);
+      cursor: pointer;
+      transition: border-color 0.2s var(--ease), background 0.2s var(--ease), transform 0.2s var(--ease);
+    }
+
+    .dropzone.dragover {
+      border-color: var(--blue-hi);
+      background: rgba(10, 132, 255, 0.12);
+      transform: scale(0.99);
+    }
+
+    .dropzone-title {
+      font-size: 17px;
+      font-weight: 650;
+      margin-top: 10px;
+      letter-spacing: -0.01em;
+    }
+
+    .dropzone-sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 5px;
+    }
+
+    .picker-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .pill-btn {
+      appearance: none;
+      border: 1px solid var(--hairline);
+      border-radius: 9999px;
+      padding: 13px 16px;
+      font-size: 15px;
+      font-weight: 650;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.18s var(--ease), opacity 0.18s var(--ease);
+      text-decoration: none;
+    }
+
+    .pill-btn:active { transform: scale(0.97); }
+    .pill-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .pill-primary {
+      background: var(--blue-pill-bg);
+      border-color: rgba(77, 163, 255, 0.3);
+      color: var(--blue-pill-text);
+    }
+
+    .pill-solid {
+      background: var(--blue);
+      border-color: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+    }
+
+    .pill-secondary {
+      background: var(--decline-bg);
+      border-color: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+    }
+
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .file-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 16px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--hairline);
+    }
+
+    .file-meta {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .thumb {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      object-fit: cover;
+      background: #1c1f2b;
+      border: 1px solid var(--hairline);
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--blue-pill-text);
+    }
+
+    .file-name {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-size {
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+
+    .name-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .name-input {
+      flex: 1;
+      background: var(--surface-elevated);
+      border: 1px solid var(--hairline);
+      border-radius: 9999px;
+      padding: 10px 15px;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .name-input:focus { border-color: var(--blue-hi); }
+
+    .status-box {
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--hairline);
+      display: none;
+    }
+
+    .status-box.show { display: block; }
+
+    .status-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    .metrics {
+      font-size: 12.5px;
+      color: var(--blue-pill-text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bar-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+      margin-top: 10px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, var(--blue), var(--blue-hi));
+      transition: width 0.14s linear;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 28px 14px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero-card">
+      <div class="hero-left">
+        <div class="radar-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 108 108" fill="none">
+            <path d="M31 80 A34 34 0 1 1 77 80" stroke="#0A84FF" stroke-width="6.5" stroke-linecap="round"/>
+            <path d="M39 71 A23 23 0 1 1 69 71" stroke="#2997FF" stroke-width="6.5" stroke-linecap="round"/>
+            <path d="M47 62 A12 12 0 1 1 61 62" stroke="#4DA3FF" stroke-width="6.5" stroke-linecap="round"/>
+            <circle cx="54" cy="54" r="5" fill="#2997FF"/>
+          </svg>
+        </div>
+        <div style="min-width:0">
+          <div class="hero-title">Androp</div>
+          <div class="hero-sub" id="deviceSub">Connecting to Android…</div>
+        </div>
+      </div>
+      <div class="live-pill"><span class="live-dot"></span>Local</div>
+    </header>
+
+    <nav class="seg" role="tablist">
+      <button id="tabSend" class="active" type="button">Send to Android</button>
+      <button id="tabReceive" type="button">From Android <span id="badgeCount"></span></button>
+    </nav>
+
+    <!-- SEND TO ANDROID -->
+    <section id="panelSend" class="card">
+      <div class="name-row">
+        <input id="senderName" class="name-input" type="text" value="iPhone" placeholder="Your device name" maxlength="32" />
+      </div>
+
+      <div id="dropzone" class="dropzone">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#2997FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <div class="dropzone-title">Drop photos, videos &amp; files</div>
+        <div class="dropzone-sub">Original quality · No internet · Direct Wi-Fi</div>
+      </div>
+
+      <input id="photoInput" type="file" accept="image/*,video/*" multiple class="hidden" />
+      <input id="fileInput" type="file" multiple class="hidden" />
+
+      <div class="picker-row">
+        <button id="btnPickMedia" type="button" class="pill-btn pill-primary">Photos &amp; Videos</button>
+        <button id="btnPickFiles" type="button" class="pill-btn pill-secondary">All Files</button>
+      </div>
+
+      <div id="selectedList" class="file-list"></div>
+
+      <div id="sendActions" class="picker-row hidden" style="margin-top:16px">
+        <button id="btnClear" type="button" class="pill-btn pill-secondary">Clear</button>
+        <button id="btnSendNow" type="button" class="pill-btn pill-solid">Send Now</button>
+      </div>
+
+      <div id="statusBox" class="status-box">
+        <div class="status-top">
+          <span id="statusLabel">Waiting for Android to accept…</span>
+          <span id="statusMetrics" class="metrics"></span>
+        </div>
+        <div class="bar-track"><div id="barFill" class="bar-fill"></div></div>
+      </div>
+    </section>
+
+    <!-- RECEIVE FROM ANDROID -->
+    <section id="panelReceive" class="card hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <div style="font-size:16px;font-weight:650">Shared by Android</div>
+        <button id="btnRefresh" type="button" class="pill-btn pill-secondary" style="padding:7px 13px;font-size:13px">Refresh</button>
+      </div>
+      <div id="incomingList" class="file-list"></div>
+      <div id="incomingEmpty" class="empty-state">
+        No files shared from Android yet.<br/>Pick files in the <strong>Send</strong> tab on your Android phone and they'll appear here instantly.
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const state = {
+      deviceName: "Android",
+      selectedFiles: [],
+      sending: false
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    // Detect friendly default device name
+    (function detectDevice() {
+      const ua = navigator.userAgent || "";
+      if (/iPhone/i.test(ua)) $("senderName").value = "iPhone";
+      else if (/iPad/i.test(ua)) $("senderName").value = "iPad";
+      else if (/Macintosh/i.test(ua)) $("senderName").value = "Mac";
+      else if (/Windows/i.test(ua)) $("senderName").value = "Windows PC";
+      else $("senderName").value = "Browser";
+    })();
+
+    function formatBytes(b) {
+      if (b < 1024) return b + " B";
+      const kb = b / 1024;
+      if (kb < 1024) return kb.toFixed(1) + " KB";
+      const mb = kb / 1024;
+      if (mb < 1024) return mb.toFixed(1) + " MB";
+      return (mb / 1024).toFixed(2) + " GB";
+    }
+
+    function setTab(which) {
+      const isSend = which === "send";
+      $("tabSend").classList.toggle("active", isSend);
+      $("tabReceive").classList.toggle("active", !isSend);
+      $("panelSend").classList.toggle("hidden", !isSend);
+      $("panelReceive").classList.toggle("hidden", isSend);
+    }
+
+    $("tabSend").onclick = () => setTab("send");
+    $("tabReceive").onclick = () => { setTab("receive"); refreshInfo(false); };
+
+    $("btnPickMedia").onclick = () => $("photoInput").click();
+    $("btnPickFiles").onclick = () => $("fileInput").click();
+    $("dropzone").onclick = () => $("photoInput").click();
+
+    function addFiles(fileList) {
+      if (!fileList || !fileList.length) return;
+      for (const f of fileList) state.selectedFiles.push(f);
+      renderSelected();
+    }
+
+    $("photoInput").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+    $("fileInput").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+
+    const dz = $("dropzone");
+    dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+    dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+    dz.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dz.classList.remove("dragover");
+      addFiles(e.dataTransfer.files);
+    });
+
+    $("btnClear").onclick = () => {
+      if (state.sending) return;
+      state.selectedFiles = [];
+      renderSelected();
+      $("statusBox").classList.remove("show");
+    };
+
+    function renderSelected() {
+      const list = $("selectedList");
+      list.innerHTML = "";
+      $("sendActions").classList.toggle("hidden", state.selectedFiles.length === 0);
+      state.selectedFiles.forEach((file, idx) => {
+        const row = document.createElement("div");
+        row.className = "file-row";
+        const ext = (file.name.split(".").pop() || "FILE").slice(0, 4).toUpperCase();
+        row.innerHTML = `
+          <div class="file-meta">
+            <div class="thumb">${ext}</div>
+            <div style="min-width:0">
+              <div class="file-name">${escapeHtml(file.name)}</div>
+              <div class="file-size">${formatBytes(file.size)}</div>
+            </div>
+          </div>
+          <button type="button" class="pill-btn pill-secondary" style="padding:6px 11px;font-size:12px" data-idx="${idx}">Remove</button>
+        `;
+        row.querySelector("button").onclick = () => {
+          if (state.sending) return;
+          state.selectedFiles.splice(idx, 1);
+          renderSelected();
+        };
+        list.appendChild(row);
+      });
+    }
+
+    async function makePreviewDataUrl(files) {
+      const firstImg = files.find((f) => f.type && f.type.startsWith("image/"));
+      if (!firstImg) return null;
+      return new Promise((resolve) => {
+        const url = URL.createObjectURL(firstImg);
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const max = 220;
+            const scale = Math.min(1, max / Math.max(img.width, img.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.72));
+          } catch {
+            resolve(null);
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+        img.src = url;
+      });
+    }
+
+    function showStatus(label, metrics, pct, color) {
+      $("statusBox").classList.add("show");
+      $("statusLabel").textContent = label;
+      $("statusLabel").style.color = color || "#ffffff";
+      $("statusMetrics").textContent = metrics || "";
+      $("barFill").style.width = Math.max(0, Math.min(100, pct)) + "%";
+    }
+
+    function uploadSingleFile(offerId, file, index, onProgress) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        const url = `/api/upload/${encodeURIComponent(offerId)}?name=${encodeURIComponent(file.name)}&mime=${encodeURIComponent(file.type || "application/octet-stream")}&index=${index}`;
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Content-Type", "application/octet-stream");
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) onProgress(e.loaded, e.total);
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else reject(new Error("Upload failed (" + xhr.status + ")"));
+        };
+        xhr.onerror = () => reject(new Error("Network error during upload"));
+        xhr.send(file);
+      });
+    }
+
+    $("btnSendNow").onclick = async () => {
+      if (state.sending || !state.selectedFiles.length) return;
+      state.sending = true;
+      $("btnSendNow").disabled = true;
+      $("btnClear").disabled = true;
+
+      try {
+        showStatus(`Waiting for ${state.deviceName} to accept…`, "Tap Accept on Android", 8);
+        const previewDataUrl = await makePreviewDataUrl(state.selectedFiles);
+        const offerRes = await fetch("/api/offer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            senderName: ($("senderName").value || "iPhone").trim(),
+            files: state.selectedFiles.map((f) => ({
+              name: f.name,
+              size: f.size,
+              mime: f.type || "application/octet-stream"
+            })),
+            previewDataUrl
+          })
+        });
+        if (!offerRes.ok) throw new Error("Could not create transfer request");
+        const { offerId } = await offerRes.json();
+
+        // Poll until Android user taps Accept or Decline
+        let decision = "pending";
+        while (decision === "pending") {
+          await new Promise((r) => setTimeout(r, 400));
+          const stRes = await fetch(`/api/offer/${encodeURIComponent(offerId)}/status`);
+          if (!stRes.ok) throw new Error("Connection lost");
+          const st = await stRes.json();
+          decision = st.status;
+        }
+
+        if (decision !== "accepted") {
+          showStatus(`${state.deviceName} declined the transfer`, "", 0, "var(--red)");
+          return;
+        }
+
+        const totalBytes = state.selectedFiles.reduce((s, f) => s + f.size, 0) || 1;
+        let completedBytes = 0;
+        const t0 = performance.now();
+
+        for (let i = 0; i < state.selectedFiles.length; i++) {
+          const f = state.selectedFiles[i];
+          await uploadSingleFile(offerId, f, i, (loaded) => {
+            const overall = completedBytes + loaded;
+            const pct = Math.round((overall / totalBytes) * 100);
+            const sec = Math.max(0.05, (performance.now() - t0) / 1000);
+            const speed = formatBytes(overall / sec) + "/s";
+            showStatus(`Sending ${i + 1}/${state.selectedFiles.length}: ${f.name}`, `${pct}% · ${speed}`, pct);
+          });
+          completedBytes += f.size;
+        }
+
+        showStatus(`Sent ${state.selectedFiles.length} item(s) to ${state.deviceName}`, "Saved to Gallery / Downloads", 100, "var(--green)");
+        state.selectedFiles = [];
+        renderSelected();
+      } catch (err) {
+        showStatus(err.message || "Transfer failed", "", 0, "var(--red)");
+      } finally {
+        state.sending = false;
+        $("btnSendNow").disabled = false;
+        $("btnClear").disabled = false;
+      }
+    };
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    async function refreshInfo(autoSwitch) {
+      try {
+        const res = await fetch("/api/info");
+        if (!res.ok) return;
+        const data = await res.json();
+        state.deviceName = data.deviceName || "Android";
+        $("deviceSub").textContent = `Connected to ${state.deviceName}`;
+
+        const files = data.outgoingFiles || [];
+        $("badgeCount").textContent = files.length ? `(${files.length})` : "";
+        $("incomingEmpty").classList.toggle("hidden", files.length > 0);
+        const list = $("incomingList");
+        list.innerHTML = "";
+        files.forEach((f) => {
+          const row = document.createElement("div");
+          row.className = "file-row";
+          const thumbHtml = f.isImage
+            ? `<img class="thumb" src="/api/files/${encodeURIComponent(f.id)}/thumb" alt="" onerror="this.style.display='none'"/>`
+            : `<div class="thumb">${escapeHtml((f.name.split(".").pop() || "FILE").slice(0, 4).toUpperCase())}</div>`;
+          row.innerHTML = `
+            <div class="file-meta">
+              ${thumbHtml}
+              <div style="min-width:0">
+                <div class="file-name">${escapeHtml(f.name)}</div>
+                <div class="file-size">${formatBytes(f.size)}</div>
+              </div>
+            </div>
+            <a class="pill-btn pill-primary" style="padding:8px 14px;font-size:13px" href="/api/files/${encodeURIComponent(f.id)}" download="${escapeHtml(f.name)}">Save</a>
+          `;
+          list.appendChild(row);
+        });
+
+        if (autoSwitch && data.mode === "send" && files.length > 0) {
+          setTab("receive");
+        }
+      } catch {}
+    }
+
+    $("btnRefresh").onclick = () => refreshInfo(false);
+    refreshInfo(true);
+    setInterval(() => refreshInfo(false), 3000);
+  </script>
+</body>
+</html>
